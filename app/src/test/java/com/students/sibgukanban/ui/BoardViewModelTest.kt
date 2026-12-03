@@ -4,6 +4,7 @@ import android.net.Uri
 import com.students.sibgukanban.data.AttachmentRepository
 import com.students.sibgukanban.data.ProfileRepository
 import com.students.sibgukanban.data.RoomRepository
+import com.students.sibgukanban.data.SessionExpiredException
 import com.students.sibgukanban.data.SessionRepository
 import com.students.sibgukanban.data.TaskRepository
 import com.students.sibgukanban.model.Attachment
@@ -166,12 +167,68 @@ class BoardViewModelTest {
         assertEquals(BoardUiState(), viewModel.uiState.value)
     }
 
+    @Test
+    fun startupRestoresRoomsWithoutCredentials() = runTest(dispatcher) {
+        val auth = FakeSession()
+        val restoration = CompletableDeferred<Unit>()
+        auth.restore = { restoration.await() }
+        val app = KanbanViewModel(auth, auth, repository, viewModel) {}
+
+        app.start(null)
+        runCurrent()
+        assertTrue(app.uiState.value.restoringSession)
+
+        restoration.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(Page.HOME, app.uiState.value.page)
+        assertFalse(app.uiState.value.restoringSession)
+        assertEquals(listOf(room, otherRoom), app.uiState.value.rooms)
+    }
+
+    @Test
+    fun temporaryRestorationFailureCanBeRetriedWithoutCredentials() = runTest(dispatcher) {
+        val auth = FakeSession().apply { restore = { throw IOException("Нет сети") } }
+        val app = KanbanViewModel(auth, auth, repository, viewModel) {}
+
+        app.start(null)
+        advanceUntilIdle()
+        assertTrue(app.uiState.value.hasSession)
+        assertFalse(app.uiState.value.restoringSession)
+        assertEquals(Page.AUTH, app.uiState.value.page)
+
+        auth.restore = {}
+        app.retrySession()
+        advanceUntilIdle()
+        assertEquals(Page.HOME, app.uiState.value.page)
+    }
+
+    @Test
+    fun revokedSessionReturnsToSignIn() = runTest(dispatcher) {
+        val auth = FakeSession().apply { restore = { throw SessionExpiredException() } }
+        val app = KanbanViewModel(auth, auth, repository, viewModel) {}
+
+        app.start(null)
+        advanceUntilIdle()
+
+        assertFalse(auth.hasSession)
+        assertFalse(app.uiState.value.hasSession)
+        assertFalse(app.uiState.value.restoringSession)
+        assertEquals(Page.AUTH, app.uiState.value.page)
+        assertEquals("Сессия истекла. Войдите снова.", app.uiState.value.notice)
+    }
+
     private class FakeSession : SessionRepository, ProfileRepository {
         override val configured = true
-        override val hasSession = true
+        override var hasSession = true
+            private set
+        var restore: suspend () -> Unit = {}
+
+        override suspend fun restoreSession() = restore()
         override suspend fun getProfile() = UserProfile(room.ownerId, "Студент", "user@example.com")
 
-        override fun signOut() = unexpected()
+        override fun signOut() {
+            hasSession = false
+        }
         override suspend fun login(email: String, password: String) = unexpected()
         override suspend fun signup(name: String, email: String, password: String) = unexpected()
         override suspend fun sendPasswordReset(email: String) = unexpected()

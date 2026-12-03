@@ -21,32 +21,29 @@ import java.net.URL
 /** Только Publishable key. Ни service_role, ни secret key здесь быть не должно. */
 internal class SupabaseApi(private val context: Context) :
     SessionRepository, ProfileRepository, RoomRepository, TaskRepository, AttachmentRepository {
-    private val preferences = context.applicationContext.getSharedPreferences("kanban_session", Context.MODE_PRIVATE)
+    private val session = SessionState(PreferenceSessionStorage(context))
     private val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
     private val publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY
     override val configured: Boolean get() = baseUrl.startsWith("https://") &&
             !baseUrl.contains("YOUR_PROJECT") && publishableKey.isNotBlank() &&
             !publishableKey.contains("REPLACE_ME")
 
-    private var accessToken = preferences.getString("access_token", "").orEmpty()
-    private var refreshToken = preferences.getString("refresh_token", "").orEmpty()
+    override val hasSession: Boolean get() = session.hasSession
 
-    override val hasSession: Boolean get() = accessToken.isNotBlank() && refreshToken.isNotBlank()
+    override suspend fun restoreSession() = withContext(Dispatchers.IO) {
+        session.restore(epochSeconds(), ::renewTokens)
+    }
 
-    private fun saveTokens(json: JSONObject) {
-        val a = json.optString("access_token", "")
-        val r = json.optString("refresh_token", "")
-        if (a.isNotBlank() && r.isNotBlank()) {
-            accessToken = a
-            refreshToken = r
-            preferences.edit().putString("access_token", a).putString("refresh_token", r).apply()
-        }
+    private fun epochSeconds(): Long = System.currentTimeMillis() / 1000
+
+    private fun readTokens(json: JSONObject): SessionTokens? {
+        val expiresAt = json.optLong("expires_at").takeIf { it > 0 }
+            ?: json.optLong("expires_in").takeIf { it > 0 }?.let { epochSeconds() + it }
+        return SessionTokens.from(json.nullableString("access_token"), json.nullableString("refresh_token"), expiresAt)
     }
 
     override fun signOut() {
-        accessToken = ""
-        refreshToken = ""
-        preferences.edit().clear().apply()
+        session.clear()
     }
 
     private data class Response(val code: Int, val body: String)
@@ -98,23 +95,27 @@ internal class SupabaseApi(private val context: Context) :
         return JSONTokener(response.body).nextValue()
     }
 
-    @Synchronized
-    private fun renewSessionIfNecessary(oldToken: String) {
-        if (oldToken != accessToken) return // другая операция уже обновила токен
-        if (refreshToken.isBlank()) throw IOException("Войдите в аккаунт повторно")
+    private fun renewTokens(refreshToken: String): SessionTokens {
         val response = requestOnce("/auth/v1/token?grant_type=refresh_token",
             JSONObject().put("refresh_token", refreshToken), null)
-        saveTokens(parse(response) as JSONObject)
-        if (oldToken == accessToken) throw IOException("Не удалось обновить авторизацию")
+        if (response.code in 400..499) {
+            val errorCode = runCatching { JSONObject(response.body).optString("error_code") }.getOrNull()
+            if (errorCode in setOf(
+                    "refresh_token_not_found", "refresh_token_already_used", "session_expired", "session_not_found",
+                )
+            ) {
+                throw SessionExpiredException()
+            }
+        }
+        return readTokens(parse(response) as JSONObject) ?: throw IOException("Не удалось обновить авторизацию")
     }
 
     private fun authenticated(path: String, payload: JSONObject = JSONObject(), method: String = "POST"): Any {
-        if (accessToken.isBlank()) throw IOException("Нужно войти в аккаунт")
-        val previous = accessToken
-        var response = requestOnce(path, payload, previous, method)
+        val previous = session.requireSession()
+        var response = requestOnce(path, payload, previous.tokens.accessToken, method)
         if (response.code == 401) {
-            renewSessionIfNecessary(previous)
-            response = requestOnce(path, payload, accessToken, method)
+            val refreshed = session.refresh(previous, ::renewTokens)
+            response = requestOnce(path, payload, refreshed.tokens.accessToken, method)
         }
         return parse(response)
     }
@@ -125,8 +126,9 @@ internal class SupabaseApi(private val context: Context) :
     override suspend fun login(email: String, password: String) = withContext(Dispatchers.IO) {
         val response = requestOnce("/auth/v1/token?grant_type=password",
             JSONObject().put("email", email.trim()).put("password", password), null)
-        saveTokens(parse(response) as JSONObject)
-        if (!hasSession) throw IOException("Supabase не вернул токены авторизации")
+        val tokens = readTokens(parse(response) as JSONObject)
+            ?: throw IOException("Supabase не вернул токены авторизации")
+        session.replace(tokens)
     }
 
     /** True = вход уже есть; false = требуется подтверждение email. */
@@ -134,9 +136,9 @@ internal class SupabaseApi(private val context: Context) :
         val response = requestOnce("/auth/v1/signup", JSONObject()
             .put("email", email.trim()).put("password", password)
             .put("data", JSONObject().put("display_name", name.trim())), null)
-        val json = parse(response) as JSONObject
-        saveTokens(json)
-        hasSession
+        val tokens = readTokens(parse(response) as JSONObject) ?: return@withContext false
+        session.replace(tokens)
+        true
     }
 
     override suspend fun sendPasswordReset(email: String) = withContext(Dispatchers.IO) {
@@ -148,8 +150,8 @@ internal class SupabaseApi(private val context: Context) :
 
     /** При открытии ссылки из письма токены находятся во фрагменте deep link. */
     override fun useResetTokens(access: String, refresh: String) {
-        if (access.isBlank() || refresh.isBlank()) throw IOException("Ссылка восстановления повреждена")
-        saveTokens(JSONObject().put("access_token", access).put("refresh_token", refresh))
+        val tokens = SessionTokens.from(access, refresh) ?: throw IOException("Ссылка восстановления повреждена")
+        session.replace(tokens, remember = false)
     }
 
     override suspend fun changePassword(newPassword: String) = withContext(Dispatchers.IO) {
@@ -280,13 +282,12 @@ internal class SupabaseApi(private val context: Context) :
 
     private fun downloadFile(attachment: Attachment, output: OutputStream) {
         val endpoint="/storage/v1/object/authenticated/kanban-attachments/${attachment.storagePath}"
-        var token=accessToken
-        var result=downloadOnce(endpoint,token,output)
+        val previous = session.requireSession()
+        var result = downloadOnce(endpoint, previous.tokens.accessToken, output)
         if (result.code == 401) {
-            renewSessionIfNecessary(token)
+            val refreshed = session.refresh(previous, ::renewTokens)
             // 401 не записывается в output: повторяем запрос.
-            token=accessToken
-            result=downloadOnce(endpoint,token,output)
+            result = downloadOnce(endpoint, refreshed.tokens.accessToken, output)
         }
         if(result.code !in 200..299) throw IOException(errorMessage(result))
     }
@@ -306,12 +307,11 @@ internal class SupabaseApi(private val context: Context) :
 
     private fun authenticatedFileRequest(path: String, method: String, mime: String?,
                                          writer: ((HttpURLConnection)->Unit)?): Response {
-        if (accessToken.isBlank()) throw IOException("Сначала войдите в аккаунт")
-        val first=accessToken
-        var response = fileRequestOnce(path,method,mime,writer,first)
-        if(response.code == 401) {
-            renewSessionIfNecessary(first)
-            response=fileRequestOnce(path,method,mime,writer,accessToken)
+        val previous = session.requireSession()
+        var response = fileRequestOnce(path, method, mime, writer, previous.tokens.accessToken)
+        if (response.code == 401) {
+            val refreshed = session.refresh(previous, ::renewTokens)
+            response = fileRequestOnce(path, method, mime, writer, refreshed.tokens.accessToken)
         }
         return response
     }

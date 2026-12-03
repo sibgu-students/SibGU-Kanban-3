@@ -5,9 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.students.sibgukanban.data.ProfileRepository
 import com.students.sibgukanban.data.RoomRepository
+import com.students.sibgukanban.data.SessionExpiredException
 import com.students.sibgukanban.data.SessionRepository
 import com.students.sibgukanban.model.Room
 import com.students.sibgukanban.model.UserProfile
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +28,7 @@ internal data class KanbanUiState(
     val registerMode: Boolean = false,
     val forgotMode: Boolean = false,
     val hasSession: Boolean = false,
+    val restoringSession: Boolean = false,
     val passwordChanges: Int = 0,
 )
 
@@ -55,10 +58,12 @@ internal class KanbanViewModel(
                 action()
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (expired: SessionExpiredException) {
+                endSession(expired.message.orEmpty())
             } catch (error: Exception) {
                 showNotice(error.message ?: "Неизвестная ошибка")
             } finally {
-                state = state.copy(busy = false, hasSession = session.hasSession)
+                state = state.copy(busy = false, restoringSession = false, hasSession = session.hasSession)
             }
         }
     }
@@ -97,8 +102,15 @@ internal class KanbanViewModel(
         if (!session.configured) {
             showNotice("Сначала подключите Supabase: заполните local.properties (см. инструкцию).")
         } else if (session.hasSession) {
-            val profile = profiles.getProfile()
-            enterHome(profile)
+            state = state.copy(restoringSession = true, notice = "")
+            try {
+                session.restoreSession()
+                enterHome(profiles.getProfile())
+            } catch (expired: SessionExpiredException) {
+                throw expired
+            } catch (error: IOException) {
+                showNotice("Не удалось восстановить сохранённый вход. Повторите попытку. ${error.message.orEmpty()}".trim())
+            }
         }
     }
 
@@ -191,12 +203,20 @@ internal class KanbanViewModel(
 
     suspend fun refreshVisibleScreen() {
         val previous = state
-        if (previous.busy || !session.hasSession) return
+        if (previous.busy) return
+        if (!session.hasSession) {
+            if (previous.hasSession) endSession(SessionExpiredException().message.orEmpty())
+            return
+        }
         if (previous.page == Page.BOARD) {
-            val unavailableRoom = board.refreshVisibleScreen()
-            if (unavailableRoom != null && state.page == Page.BOARD) {
-                exitUnavailableRoom(unavailableRoom)
-                showNotice("Доступ к комнате прекращён")
+            try {
+                val unavailableRoom = board.refreshVisibleScreen()
+                if (unavailableRoom != null && state.page == Page.BOARD) {
+                    exitUnavailableRoom(unavailableRoom)
+                    showNotice("Доступ к комнате прекращён")
+                }
+            } catch (expired: SessionExpiredException) {
+                if (!session.hasSession) endSession(expired.message.orEmpty())
             }
             return
         }
@@ -210,6 +230,8 @@ internal class KanbanViewModel(
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (expired: SessionExpiredException) {
+            if (!session.hasSession) endSession(expired.message.orEmpty())
         } catch (_: Exception) {
             if (version == actionVersion && state.page == Page.HOME) {
                 state = state.copy(offline = true)

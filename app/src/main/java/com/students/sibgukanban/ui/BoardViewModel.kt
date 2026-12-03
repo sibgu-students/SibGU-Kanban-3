@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.students.sibgukanban.data.AttachmentRepository
 import com.students.sibgukanban.data.RoomRepository
+import com.students.sibgukanban.data.SessionExpiredException
 import com.students.sibgukanban.data.TaskRepository
 import com.students.sibgukanban.model.Attachment
 import com.students.sibgukanban.model.KanbanTask
@@ -157,6 +158,9 @@ internal class BoardViewModel(
             null
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (expired: SessionExpiredException) {
+            if (version != revision) return null
+            throw expired
         } catch (error: Exception) {
             if (version != revision) return null
             val message = error.message.orEmpty()

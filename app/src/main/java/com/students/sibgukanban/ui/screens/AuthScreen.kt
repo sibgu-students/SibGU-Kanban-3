@@ -33,6 +33,7 @@ internal fun AuthScreen(
     onRetrySession: () -> Unit,
     onForgotPassword: () -> Unit,
     onToggleMode: () -> Unit,
+    restoringSession: Boolean = false,
 ) {
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
@@ -49,6 +50,10 @@ internal fun AuthScreen(
         Text("КОМНАТЫ.", fontSize=32.sp,fontWeight=FontWeight.ExtraBold,color=Ink)
         Text("Вместе — проще.", fontSize=18.sp, color=Primary, fontWeight=FontWeight.SemiBold)
         Spacer(Modifier.height(28.dp))
+        if (restoringSession) {
+            Text("Восстанавливаем сохранённый вход…", fontSize = 19.sp, color = Ink)
+            return@Column
+        }
         Text(when {
             forgot -> "Восстановить доступ"
             register -> "Создать аккаунт"

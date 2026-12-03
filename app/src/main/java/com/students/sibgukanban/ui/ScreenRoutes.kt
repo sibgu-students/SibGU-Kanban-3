@@ -30,6 +30,7 @@ internal fun ScreenRoutes(
             forgot = state.forgotMode,
             busy = state.busy,
             hasSession = state.hasSession,
+            restoringSession = state.restoringSession,
             onSubmit = viewModel::submitAuth,
             onRetrySession = viewModel::retrySession,
             onForgotPassword = viewModel::showForgotPassword,
