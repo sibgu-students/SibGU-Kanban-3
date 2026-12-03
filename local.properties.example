@@ -1,0 +1,6 @@
+# Эти 2 строки добавляются в local.properties, который Android Studio создаёт сама.
+# URL и Publishable key: Supabase > Project Settings > API Keys / Connect.
+# Пример, НЕ рабочие данные:
+supabase.url=https://YOUR_PROJECT_REF.supabase.co
+supabase.key=sb_publishable_REPLACE_ME
+# sdk.dir создаёт Android Studio. Не копируй чужой путь к SDK.
