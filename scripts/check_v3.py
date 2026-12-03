@@ -6,9 +6,12 @@ import sys
 import xml.etree.ElementTree as ET
 
 ROOT=Path(__file__).resolve().parents[1]
-UI=ROOT/'app/src/main/java/com/students/sibgukanban/ui/App.kt'
-EXTRA=ROOT/'app/src/main/java/com/students/sibgukanban/ui/ExtraScreens.kt'
-STATE=ROOT/'app/src/main/java/com/students/sibgukanban/ui/AppState.kt'
+UI_DIR=ROOT/'app/src/main/java/com/students/sibgukanban/ui'
+UI=UI_DIR/'App.kt'
+ROUTES=UI_DIR/'BoardRoutes.kt'
+APP_ROUTES=UI_DIR/'ScreenRoutes.kt'
+SCREENS=UI_DIR/'screens'
+STATE=UI_DIR/'BoardViewModel.kt'
 API=ROOT/'app/src/main/java/com/students/sibgukanban/data/SupabaseApi.kt'
 SQL=ROOT/'supabase/01_install.sql'
 RESET=ROOT/'supabase/00_RESET_OLD_KANBAN.sql'
@@ -16,16 +19,28 @@ errors=[]
 def check(condition,message):
     if not condition: errors.append(message)
 
-for f in [UI,EXTRA,STATE,API,SQL,RESET,ROOT/'gradlew.bat',ROOT/'settings.gradle.kts',
+for f in [UI,ROUTES,APP_ROUTES,STATE,API,SQL,RESET,ROOT/'gradlew.bat',ROOT/'settings.gradle.kts',
           ROOT/'gradle/wrapper/gradle-wrapper.jar',ROOT/'README.md',
           ROOT/'docs/ИНСТРУКЦИЯ_С_НУЛЯ_ДЛЯ_НОВИЧКА.md']:
     check(f.exists() and f.stat().st_size>0, f'Missing/empty {f.relative_to(ROOT)}')
 
 sql=SQL.read_text()
 api=API.read_text()
-ui=UI.read_text()
+routes=ROUTES.read_text()
 state=STATE.read_text()
-extra=EXTRA.read_text()
+screen_files = [
+    'AuthScreen', 'HomeScreen', 'BoardScreen', 'TaskDetailScreen', 'TaskEditorScreen',
+    'MembersScreen', 'ProfileScreen', 'ResetPasswordScreen', 'DeadlineCalendarScreen',
+    'WorkScheduleScreen',
+]
+for name in screen_files:
+    path = SCREENS/f'{name}.kt'
+    check(path.is_file(), f'Missing screen: {name}')
+    if path.is_file():
+        source = path.read_text()
+        check('@Preview' in source, f'Missing design preview: {name}')
+        check(not re.search(r'\b(?:KanbanUiState|BoardUiState|KanbanViewModel|BoardViewModel|SupabaseApi|(?:Session|Profile|Room|Task|Attachment)Repository)\b', source),
+              f'Screen depends on application logic: {name}')
 reset=RESET.read_text()
 check(sql.count('$$')%2==0,'Uneven PL/pgSQL $$ markers')
 check('drop table if exists public.kanban_tasks' in reset,'Reset absent')
@@ -35,14 +50,14 @@ for fn in ['kanban_get_profile','kanban_save_work_schedule','kanban_list_rooms',
            'kanban_register_attachment','kanban_forget_attachment']:
     check('create or replace function public.'+fn+'(' in sql, 'Missing SQL RPC: '+fn)
     check('"'+fn+'"' in api, 'Missing Kotlin RPC call: '+fn)
-check('targetUser=if(action=="remove")target else null' in ui,'memberId/targetUser repair missing')
-check('"remove_member"' in ui and "when 'remove_member' then" in sql,'remove_member command mismatch')
+check('viewModel.changeRoom("remove_member", targetUser = it)' in routes and
+      "when 'remove_member' then" in sql, 'remove_member command mismatch')
 check('p_due_at timestamptz default null' in sql and '.put("p_due_at"' in api,'deadline contract mismatch')
 check('kanban_storage_allowed(name' in sql,'Missing Storage RLS')
 check('bucket_id=\'kanban-attachments\'' in sql,'Private storage bucket policies missing')
 check('uploadAttachment(' in state and 'downloadToCache' in api and 'deleteAttachment' in api,'Attachment operations missing')
-check('state.page=Page.CALENDAR' in ui and 'DeadlineCalendarScreen' in extra,'calendar missing')
-check('WorkClock.isAvailable' in ui and 'WorkScheduleScreen' in extra,'work time missing')
+check('viewModel.navigate(BoardPage.CALENDAR)' in routes and 'DeadlineCalendarScreen(' in routes,'calendar missing')
+check('WorkClock.isAvailable' in routes and 'WorkScheduleScreen(' in APP_ROUTES.read_text(),'work time missing')
 check('POST_NOTIFICATIONS' in (ROOT/'app/src/main/AndroidManifest.xml').read_text(),'notification permission missing')
 check('sibgukanban3://reset-password' in api,'reset URL v3 mismatch')
 check('applicationId = "com.students.sibgukanban3"' in (ROOT/'app/build.gradle.kts').read_text(),'v3 package mismatch')

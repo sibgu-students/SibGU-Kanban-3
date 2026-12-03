@@ -5,7 +5,6 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import java.io.File
-import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
 import com.students.sibgukanban.BuildConfig
@@ -20,18 +19,19 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** Только Publishable key. Ни service_role, ни secret key здесь быть не должно. */
-class SupabaseApi(val context: Context) {
+internal class SupabaseApi(private val context: Context) :
+    SessionRepository, ProfileRepository, RoomRepository, TaskRepository, AttachmentRepository {
     private val preferences = context.applicationContext.getSharedPreferences("kanban_session", Context.MODE_PRIVATE)
     private val baseUrl = BuildConfig.SUPABASE_URL.trimEnd('/')
     private val publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY
-    val configured: Boolean get() = baseUrl.startsWith("https://") &&
+    override val configured: Boolean get() = baseUrl.startsWith("https://") &&
             !baseUrl.contains("YOUR_PROJECT") && publishableKey.isNotBlank() &&
             !publishableKey.contains("REPLACE_ME")
 
     private var accessToken = preferences.getString("access_token", "").orEmpty()
     private var refreshToken = preferences.getString("refresh_token", "").orEmpty()
 
-    val hasSession: Boolean get() = accessToken.isNotBlank() && refreshToken.isNotBlank()
+    override val hasSession: Boolean get() = accessToken.isNotBlank() && refreshToken.isNotBlank()
 
     private fun saveTokens(json: JSONObject) {
         val a = json.optString("access_token", "")
@@ -43,7 +43,7 @@ class SupabaseApi(val context: Context) {
         }
     }
 
-    fun signOut() {
+    override fun signOut() {
         accessToken = ""
         refreshToken = ""
         preferences.edit().clear().apply()
@@ -122,7 +122,7 @@ class SupabaseApi(val context: Context) {
     private suspend fun rpc(name: String, payload: JSONObject = JSONObject()): Any =
         withContext(Dispatchers.IO) { authenticated("/rest/v1/rpc/$name", payload) }
 
-    suspend fun login(email: String, password: String) = withContext(Dispatchers.IO) {
+    override suspend fun login(email: String, password: String) = withContext(Dispatchers.IO) {
         val response = requestOnce("/auth/v1/token?grant_type=password",
             JSONObject().put("email", email.trim()).put("password", password), null)
         saveTokens(parse(response) as JSONObject)
@@ -130,7 +130,7 @@ class SupabaseApi(val context: Context) {
     }
 
     /** True = вход уже есть; false = требуется подтверждение email. */
-    suspend fun signup(name: String, email: String, password: String): Boolean = withContext(Dispatchers.IO) {
+    override suspend fun signup(name: String, email: String, password: String): Boolean = withContext(Dispatchers.IO) {
         val response = requestOnce("/auth/v1/signup", JSONObject()
             .put("email", email.trim()).put("password", password)
             .put("data", JSONObject().put("display_name", name.trim())), null)
@@ -139,7 +139,7 @@ class SupabaseApi(val context: Context) {
         hasSession
     }
 
-    suspend fun sendPasswordReset(email: String) = withContext(Dispatchers.IO) {
+    override suspend fun sendPasswordReset(email: String) = withContext(Dispatchers.IO) {
         val redirect = "sibgukanban3://reset-password"
         val path = "/auth/v1/recover?redirect_to=" + java.net.URLEncoder.encode(redirect, "UTF-8")
         parse(requestOnce(path, JSONObject().put("email", email.trim()), null))
@@ -147,41 +147,41 @@ class SupabaseApi(val context: Context) {
     }
 
     /** При открытии ссылки из письма токены находятся во фрагменте deep link. */
-    fun useResetTokens(access: String, refresh: String) {
+    override fun useResetTokens(access: String, refresh: String) {
         if (access.isBlank() || refresh.isBlank()) throw IOException("Ссылка восстановления повреждена")
         saveTokens(JSONObject().put("access_token", access).put("refresh_token", refresh))
     }
 
-    suspend fun changePassword(newPassword: String) = withContext(Dispatchers.IO) {
+    override suspend fun changePassword(newPassword: String) = withContext(Dispatchers.IO) {
         authenticated("/auth/v1/user", JSONObject().put("password", newPassword), "PUT")
         Unit
     }
 
-    suspend fun ensureProfile(name: String? = null): UserProfile {
+    override suspend fun ensureProfile(name: String?): UserProfile {
         val data = JSONObject()
         if (name != null) data.put("p_name", name)
         return (rpc("kanban_ensure_profile", data) as JSONObject).asProfile()
     }
-    suspend fun getProfile(): UserProfile = (rpc("kanban_get_profile") as JSONObject).asProfile()
-    suspend fun listRooms(): List<Room> =
+    override suspend fun getProfile(): UserProfile = (rpc("kanban_get_profile") as JSONObject).asProfile()
+    override suspend fun listRooms(): List<Room> =
         (rpc("kanban_list_rooms") as JSONArray).mapObjects { it.asRoom() }
-    suspend fun createRoom(name: String): Room = (rpc("kanban_create_room",
+    override suspend fun createRoom(name: String): Room = (rpc("kanban_create_room",
         JSONObject().put("p_name",name)) as JSONObject).asRoom()
-    suspend fun joinRoom(code: String): Room {
+    override suspend fun joinRoom(code: String): Room {
         val answer = rpc("kanban_join_room", JSONObject().put("p_code", code)) as JSONObject
         if (answer.has("error")) throw IOException(answer.getString("error"))
         return answer.asRoom()
     }
-    suspend fun getRoom(id: String): Room = (rpc("kanban_get_room",
+    override suspend fun getRoom(id: String): Room = (rpc("kanban_get_room",
         JSONObject().put("p_room_id",id)) as JSONObject).asRoom()
-    suspend fun listMembers(id: String): List<RoomMember> = (rpc("kanban_list_members",
+    override suspend fun listMembers(id: String): List<RoomMember> = (rpc("kanban_list_members",
         JSONObject().put("p_room_id",id)) as JSONArray).mapObjects { it.asMember() }
-    suspend fun listTasks(id: String): List<KanbanTask> = (rpc("kanban_list_tasks",
+    override suspend fun listTasks(id: String): List<KanbanTask> = (rpc("kanban_list_tasks",
         JSONObject().put("p_room_id",id)) as JSONArray).mapObjects { it.asTask() }
 
-    suspend fun taskAction(roomId: String, action: String, taskId: String? = null,
-                           title: String? = null, description: String? = null,
-                           dueAt: String? = null) {
+    override suspend fun taskAction(roomId: String, action: String, taskId: String?,
+                           title: String?, description: String?,
+                           dueAt: String?) {
         val data = JSONObject().put("p_room_id",roomId).put("p_action",action)
         if (taskId != null) data.put("p_task_id",taskId)
         if (title != null) data.put("p_title",title)
@@ -190,21 +190,21 @@ class SupabaseApi(val context: Context) {
             data.put("p_due_at",dueAt ?: JSONObject.NULL)
         rpc("kanban_task_action",data)
     }
-    suspend fun roomAction(roomId: String, action: String, value: String? = null, memberId: String? = null) {
+    override suspend fun roomAction(roomId: String, action: String, value: String?, memberId: String?) {
         val data = JSONObject().put("p_room_id",roomId).put("p_action",action)
         if (value != null) data.put("p_value",value)
         if (memberId != null) data.put("p_user_id",memberId)
         rpc("kanban_room_action",data)
     }
 
-    suspend fun saveWorkSchedule(days: Set<Int>, start: Int, end: Int, reminders: Boolean): UserProfile {
+    override suspend fun saveWorkSchedule(days: Set<Int>, start: Int, end: Int, reminders: Boolean): UserProfile {
         val payload = JSONObject()
             .put("p_days", JSONArray(days.sorted()))
             .put("p_start",start).put("p_end",end).put("p_reminders",reminders)
         return (rpc("kanban_save_work_schedule",payload) as JSONObject).asProfile()
     }
 
-    suspend fun listAttachments(roomId: String, taskId: String): List<Attachment> =
+    override suspend fun listAttachments(roomId: String, taskId: String): List<Attachment> =
         (rpc("kanban_list_attachments",JSONObject()
             .put("p_room_id",roomId).put("p_task_id",taskId)) as JSONArray)
             .mapObjects { it.asAttachment() }
@@ -228,7 +228,7 @@ class SupabaseApi(val context: Context) {
     }
 
     /** Загружает файл напрямую в приватный Storage от JWT пользователя, затем регистрирует метаданные. */
-    suspend fun uploadAttachment(roomId: String, taskId: String, uri: Uri): Unit =
+    override suspend fun uploadAttachment(roomId: String, taskId: String, uri: Uri): Unit =
         withContext(Dispatchers.IO) {
             val info = fileInfo(uri)
             val path = "$roomId/$taskId/${UUID.randomUUID()}"
@@ -253,7 +253,7 @@ class SupabaseApi(val context: Context) {
             }
         }
 
-    suspend fun deleteAttachment(attachment: Attachment) {
+    override suspend fun deleteAttachment(attachment: Attachment) {
         withContext(Dispatchers.IO) {
             val endpoint = "/storage/v1/object/kanban-attachments/${attachment.storagePath}"
             val result = authenticatedFileRequest(endpoint,"DELETE",null,null)
@@ -263,7 +263,7 @@ class SupabaseApi(val context: Context) {
         rpc("kanban_forget_attachment",JSONObject().put("p_attachment_id",attachment.id))
     }
 
-    suspend fun downloadToCache(attachment: Attachment): File = withContext(Dispatchers.IO) {
+    override suspend fun downloadToCache(attachment: Attachment): File = withContext(Dispatchers.IO) {
         val folder = File(context.cacheDir,"attachments").apply { mkdirs() }
         // Локальное имя не доверяем сетевому пути и не допускаем ../
         val suffix = attachment.fileName.substringAfterLast('.',"").take(12)
@@ -273,7 +273,7 @@ class SupabaseApi(val context: Context) {
         file
     }
 
-    suspend fun downloadToUri(attachment: Attachment, uri: Uri) = withContext(Dispatchers.IO) {
+    override suspend fun downloadToUri(attachment: Attachment, uri: Uri) = withContext(Dispatchers.IO) {
         context.contentResolver.openOutputStream(uri)?.use { downloadFile(attachment,it) }
             ?: throw IOException("Не удалось сохранить файл")
     }

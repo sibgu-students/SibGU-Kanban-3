@@ -30,3 +30,7 @@ private val colors = lightColorScheme(
 fun KanbanTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = colors, typography = Typography(), content = content)
 }
+internal val accent=Color(0xFF4F70ED)
+internal val textColor=Color(0xFF17243D)
+internal val faint=Color(0xFF65748B)
+internal val warn=Color(0xFFB84D3C)
