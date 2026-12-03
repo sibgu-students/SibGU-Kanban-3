@@ -56,29 +56,39 @@ private fun BoardRoute(
     onBack: () -> Unit,
 ) {
     val room = state.room ?: return
-    BoardScreen(
-        room = room,
-        tasks = state.tasks,
-        visibleTasks = state.visibleTasks(currentUserId),
-        statusFilter = state.statusFilter,
-        onlyMine = state.onlyMine,
-        personalHideDone = state.personalHideDone,
-        hiddenList = state.hiddenList,
-        onBack = onBack,
-        onShowMembers = viewModel::showMembers,
-        onNewTask = { viewModel.openEditor() },
-        onShowCalendar = { viewModel.navigate(BoardPage.CALENDAR) },
-        onStatusFilter = viewModel::setStatusFilter,
-        onOnlyMine = viewModel::setOnlyMine,
-        onPersonalHideDone = viewModel::setPersonalHideDone,
-        onToggleHidden = viewModel::toggleHiddenList,
-        onResetFilters = viewModel::resetFilters,
-        onOpenTask = viewModel::openTask,
-    )
+    val visibleTasks = state.visibleTasks(currentUserId)
+    BoardCalendarExport(visibleTasks, viewModel::showNotice) { canExport, onExport ->
+        BoardScreen(
+            room = room,
+            tasks = state.tasks,
+            visibleTasks = visibleTasks,
+            canExportCalendar = canExport,
+            onExportCalendar = onExport,
+            statusFilter = state.statusFilter,
+            onlyMine = state.onlyMine,
+            personalHideDone = state.personalHideDone,
+            hiddenList = state.hiddenList,
+            onBack = onBack,
+            onShowMembers = viewModel::showMembers,
+            onNewTask = { viewModel.openEditor() },
+            onShowCalendar = { viewModel.navigate(BoardPage.CALENDAR) },
+            onStatusFilter = viewModel::setStatusFilter,
+            onOnlyMine = viewModel::setOnlyMine,
+            onPersonalHideDone = viewModel::setPersonalHideDone,
+            onToggleHidden = viewModel::toggleHiddenList,
+            onResetFilters = viewModel::resetFilters,
+            onOpenTask = viewModel::openTask,
+        )
+
+    }
 }
 
 @Composable
-private fun TaskDetailRoute(state: BoardUiState, viewModel: BoardViewModel, profile: UserProfile?) {
+private fun TaskDetailRoute(
+    state: BoardUiState,
+    viewModel: BoardViewModel,
+    profile: UserProfile?,
+) {
     val task = state.selectedTask ?: return
     val context = LocalContext.current
     TaskDetailScreen(

@@ -2,6 +2,7 @@ package com.students.sibgukanban.ui
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.provider.CalendarContract
@@ -34,20 +35,44 @@ fun chooseDeadline(context:Context,current:String?,selected:(String)->Unit) {
     },old.year,old.monthValue-1,old.dayOfMonth).show()
 }
 
-fun addTaskToCalendar(context:Context,task:KanbanTask,notify:(String)->Unit) {
-    val instant=readDate(task.dueAt)?.toInstant() ?: run {
-        notify("Сначала установите дедлайн задачи")
+fun addTaskToCalendar(context: Context, task: KanbanTask, notify: (String) -> Unit) {
+    val deadline = readDate(task.dueAt)?.toInstant()
+    if (deadline == null) {
+        notify(
+            if (task.dueAt.isNullOrBlank()) "Сначала установите дедлайн задачи"
+            else "Не удалось прочитать дедлайн. Выберите дату и время заново."
+        )
         return
     }
-    val begin=instant.toEpochMilli()
-    val intent=Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI)
-        .putExtra(CalendarContract.Events.TITLE,task.title)
-        .putExtra(CalendarContract.Events.DESCRIPTION,task.description)
-        .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME,begin)
-        .putExtra(CalendarContract.EXTRA_EVENT_END_TIME,begin + 30L*60L*1000L)
-    try {
-        context.startActivity(intent)
-    } catch (_:Exception) { notify("Не найдено приложение календаря. Установите календарь на телефон") }
+
+    val start = deadline.toEpochMilli()
+    val draft = Intent(Intent.ACTION_INSERT)
+        .putExtra(CalendarContract.Events.TITLE, task.title)
+        .putExtra(CalendarContract.Events.DESCRIPTION, task.description)
+        .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, start)
+        .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, start + 30L * 60L * 1000L)
+    val events = CalendarContract.Events.CONTENT_URI
+    val candidates = listOf(
+        Intent(draft).setDataAndType(events, "vnd.android.cursor.dir/event"),
+        draft.setData(events),
+    )
+
+    var denied = false
+    for (intent in candidates) {
+        try {
+            context.startActivity(intent)
+            return
+        } catch (_: ActivityNotFoundException) {
+            // Different calendar apps can register different intent filters.
+        } catch (_: SecurityException) {
+            denied = true
+        }
+    }
+
+    notify(
+        if (denied) "Android не разрешил открыть редактор события календаря."
+        else "На телефоне нет приложения, которое может открыть форму добавления события."
+    )
 }
 
 object WorkClock {

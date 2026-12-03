@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.students.sibgukanban.model.KanbanTask
@@ -31,6 +32,8 @@ internal fun BoardScreen(
     room: Room,
     tasks: List<KanbanTask>,
     visibleTasks: List<KanbanTask>,
+    canExportCalendar: Boolean,
+    onExportCalendar: () -> Unit,
     statusFilter: String,
     onlyMine: Boolean,
     personalHideDone: Boolean,
@@ -73,12 +76,35 @@ internal fun BoardScreen(
             Checkbox(checked=personalHideDone,onCheckedChange={onPersonalHideDone(it)})
             Text("Скрыть выполненные",fontSize=13.sp)
         }
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
-            horizontalArrangement=Arrangement.SpaceBetween) {
-            Text(if (hiddenList) "Скрытые задачи" else "Задачи",fontSize=19.sp,
-                fontWeight=FontWeight.Bold,color=Ink)
-            TextButton(onClick={onToggleHidden()}){
-                Text(if(hiddenList) "← На доску" else "Скрытые (${tasks.count{it.hidden}})")
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    if (hiddenList) "Скрытые задачи" else "Задачи",
+                    modifier = Modifier.weight(1f, fill = false),
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                TextButton(
+                    onClick = onExportCalendar,
+                    enabled = canExportCalendar,
+                    contentPadding = PaddingValues(horizontal = 4.dp),
+                ) {
+                    Text("(экспорт)")
+                }
+            }
+            TextButton(onClick = onToggleHidden) {
+                Text(if (hiddenList) "← На доску" else "Скрытые (${tasks.count { it.hidden }})")
             }
         }
 
@@ -112,6 +138,7 @@ private fun BoardScreenPreview() {
     ScreenPreview {
         BoardScreen(
             room = PreviewData.room, tasks = PreviewData.tasks, visibleTasks = PreviewData.tasks,
+            canExportCalendar = true, onExportCalendar = {},
             statusFilter = "all", onlyMine = false, personalHideDone = false, hiddenList = false,
             onBack = {}, onShowMembers = {}, onNewTask = {}, onShowCalendar = {},
             onStatusFilter = {}, onOnlyMine = {}, onPersonalHideDone = {}, onToggleHidden = {},
