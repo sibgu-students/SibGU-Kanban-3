@@ -18,7 +18,7 @@ android {
     buildToolsVersion = "36.0.0"
     defaultConfig {
         applicationId = "com.students.sibgukanban3"
-        minSdk = 26
+        minSdk = 24
         targetSdk = 35
         versionCode = 3
         versionName = "3.0.0"
@@ -30,6 +30,7 @@ android {
         buildConfig = true
     }
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -44,6 +45,8 @@ android {
 }
 
 dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+
     implementation(platform("androidx.compose:compose-bom:2025.09.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
