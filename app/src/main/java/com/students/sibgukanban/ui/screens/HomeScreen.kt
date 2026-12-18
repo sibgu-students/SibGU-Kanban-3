@@ -42,43 +42,48 @@ internal fun HomeScreen(
     var value by remember { mutableStateOf("") }
     PageLayout("Мои комнаты", "Привет, ${profileName ?: "студент"}!",
         trailing={ TextButton(onClick={onShowProfile()}) {Text("Профиль")} }) {
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                .background(Brush.horizontalGradient(listOf(Primary, Color(0xFF8F9FF4)))).padding(22.dp)) {
-                Column {
-                    Text("Всё под рукой.\nВсё по делу.", fontSize=23.sp,lineHeight=28.sp,
-                        color=Color.White,fontWeight=FontWeight.Bold)
-                    Spacer(Modifier.height(8.dp))
-                    Text("Создайте команду или присоединитесь по коду", color=Color.White)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item {
+                Column(Modifier.fillMaxWidth()) {
+                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                        .background(Brush.horizontalGradient(listOf(Primary, Color(0xFF8F9FF4)))).padding(22.dp)) {
+                        Column {
+                            Text("Всё под рукой.\nВсё по делу.", fontSize=23.sp,lineHeight=28.sp,
+                                color=Color.White,fontWeight=FontWeight.Bold)
+                            Spacer(Modifier.height(8.dp))
+                            Text("Создайте команду или присоединитесь по коду", color=Color.White)
+                        }
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                        PrimaryButton("+ Создать",modifier=Modifier.weight(1f)) { value=""; dialog="create" }
+                        OutlineButton("По коду",modifier=Modifier.weight(1f)) { value=""; dialog="join" }
+                    }
+                    Spacer(Modifier.height(20.dp))
+                    Text("Ваши комнаты · ${rooms.size}",fontSize=19.sp,fontWeight=FontWeight.Bold,color=Ink)
+                    Spacer(Modifier.height(10.dp))
+                    if (rooms.isEmpty()) EmptyContent("Пока нет комнат","Создайте первую учебную команду")
                 }
             }
-            Spacer(Modifier.height(18.dp))
-            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                PrimaryButton("+ Создать",modifier=Modifier.weight(1f)) { value=""; dialog="create" }
-                OutlineButton("По коду",modifier=Modifier.weight(1f)) { value=""; dialog="join" }
-            }
-            Spacer(Modifier.height(20.dp))
-            Text("Ваши комнаты · ${rooms.size}",fontSize=19.sp,fontWeight=FontWeight.Bold,color=Ink)
-            Spacer(Modifier.height(10.dp))
-            if (rooms.isEmpty()) EmptyContent("Пока нет комнат","Создайте первую учебную команду")
-            LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                items(rooms,key={it.id}) { room ->
-                    SurfaceCard(Modifier.fillMaxWidth().clickable {
-                        onSelectRoom(room.id)
-                    }) {
-                        Row(verticalAlignment=Alignment.CenterVertically) {
-                            Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFFE9F0FF)),contentAlignment=Alignment.Center) {
-                                Text("▣",fontSize=22.sp,color=Primary)
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(room.name,fontWeight=FontWeight.Bold,color=Ink,maxLines=2)
-                                Hint(if (room.isOwner) "Владелец" else "Участник")
-                                Hint("Активных задач: ${room.activeCount}")
-                            }
-                            Text("›",fontSize=28.sp,color=Primary)
+            items(rooms,key={it.id}) { room ->
+                SurfaceCard(Modifier.fillMaxWidth().clickable {
+                    onSelectRoom(room.id)
+                }) {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFE9F0FF)),contentAlignment=Alignment.Center) {
+                            Text("▣",fontSize=22.sp,color=Primary)
                         }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(room.name,fontWeight=FontWeight.Bold,color=Ink,maxLines=2)
+                            Hint(if (room.isOwner) "Владелец" else "Участник")
+                            Hint("Активных задач: ${room.activeCount}")
+                        }
+                        Text("›",fontSize=28.sp,color=Primary)
                     }
                 }
             }

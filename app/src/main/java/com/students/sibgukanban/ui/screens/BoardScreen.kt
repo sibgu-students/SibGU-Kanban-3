@@ -82,16 +82,16 @@ internal fun BoardScreen(
             }
         }
     ) {
+
+        // Вся доска прокручивается вместе: сводка, фильтры и задачи.
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(bottom = 30.dp)
         ) {
-            item {
-                Column(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    // Индикатор прогресса проекта.
+            item(key = "board_controls") {
+                Column(Modifier.fillMaxWidth()) {
+                    // НОВОЕ: индикатор прогресса проекта.
 
                     ProjectProgressCard(
                         todoCount = todoCount,
@@ -99,200 +99,196 @@ internal fun BoardScreen(
                         doneCount = doneCount
                     )
 
-        Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(12.dp))
 
-        // Существующие три карточки счётчиков.
-        // Оставлены без визуальных изменений.
+                    // Существующие три карточки счётчиков.
+                    // Оставлены без визуальных изменений.
 
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            CountCard(
-                "К выполнению",
-                todoCount,
-                Color(0xFFE8EEFA),
-                Modifier.weight(1f)
-            )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        CountCard(
+                            "К выполнению",
+                            todoCount,
+                            Color(0xFFE8EEFA),
+                            Modifier.weight(1f)
+                        )
 
-            CountCard(
-                "В работе",
-                doingCount,
-                Color(0xFFFFF0DE),
-                Modifier.weight(1f)
-            )
+                        CountCard(
+                            "В работе",
+                            doingCount,
+                            Color(0xFFFFF0DE),
+                            Modifier.weight(1f)
+                        )
 
-            CountCard(
-                "Выполнена",
-                doneCount,
-                Color(0xFFDDF6EE),
-                Modifier.weight(1f)
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // Кнопки создания задачи и календаря.
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            PrimaryButton(
-                "+ Новая задача",
-                modifier = Modifier.weight(1f)
-            ) {
-                onNewTask()
-            }
-
-            OutlineButton(
-                "Календарь",
-                modifier = Modifier.weight(1f)
-            ) {
-                onShowCalendar()
-            }
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // Существующие фильтры по статусам.
-
-        Row(
-            Modifier.horizontalScroll(
-                rememberScrollState()
-            ),
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            listOf(
-                "all" to "Все",
-                "todo" to "К выполнению",
-                "doing" to "В работе",
-                "done" to "Выполнена"
-            ).forEach { (key, label) ->
-
-                FilterChip(
-                    selected = statusFilter == key,
-                    onClick = {
-                        onStatusFilter(key)
-                    },
-                    label = {
-                        Text(label)
+                        CountCard(
+                            "Выполнена",
+                            doneCount,
+                            Color(0xFFDDF6EE),
+                            Modifier.weight(1f)
+                        )
                     }
-                )
-            }
-        }
 
-        // Персональные фильтры.
+                    Spacer(Modifier.height(12.dp))
 
-        Row(
-            Modifier.horizontalScroll(
-                rememberScrollState()
-            ),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Checkbox(
-                checked = onlyMine,
-                onCheckedChange = {
-                    onOnlyMine(it)
+                    // Кнопки создания задачи и календаря.
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        PrimaryButton(
+                            "+ Новая задача",
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            onNewTask()
+                        }
+
+                        OutlineButton(
+                            "Календарь",
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            onShowCalendar()
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    // Существующие фильтры по статусам.
+
+                    Row(
+                        Modifier.horizontalScroll(
+                            rememberScrollState()
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        listOf(
+                            "all" to "Все",
+                            "todo" to "К выполнению",
+                            "doing" to "В работе",
+                            "done" to "Выполнена"
+                        ).forEach { (key, label) ->
+
+                            FilterChip(
+                                selected = statusFilter == key,
+                                onClick = {
+                                    onStatusFilter(key)
+                                },
+                                label = {
+                                    Text(label)
+                                }
+                            )
+                        }
+                    }
+
+                    // Персональные фильтры.
+
+                    Row(
+                        Modifier.horizontalScroll(
+                            rememberScrollState()
+                        ),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = onlyMine,
+                            onCheckedChange = {
+                                onOnlyMine(it)
+                            }
+                        )
+
+                        Text(
+                            "Только мои",
+                            fontSize = 13.sp
+                        )
+
+                        Spacer(Modifier.width(10.dp))
+
+                        Checkbox(
+                            checked = personalHideDone,
+                            onCheckedChange = {
+                                onPersonalHideDone(it)
+                            }
+                        )
+
+                        Text(
+                            "Скрыть выполненные",
+                            fontSize = 13.sp
+                        )
+                    }
+
+                    // Заголовок задач, экспорт и скрытые задачи.
+
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = if (hiddenList)
+                                    "Скрытые задачи"
+                                else
+                                    "Задачи",
+                                modifier = Modifier.weight(
+                                    1f,
+                                    fill = false
+                                ),
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+
+                            TextButton(
+                                onClick = onExportCalendar,
+                                enabled = canExportCalendar,
+                                contentPadding = PaddingValues(
+                                    horizontal = 4.dp
+                                )
+                            ) {
+                                Text("(экспорт)")
+                            }
+                        }
+
+                        TextButton(
+                            onClick = onToggleHidden
+                        ) {
+                            Text(
+                                if (hiddenList)
+                                    "← На доску"
+                                else
+                                    "Скрытые (${tasks.count { it.hidden }})"
+                            )
+                        }
+                    }
+
+                    // Пустое состояние.
+
+                    if (visibleTasks.isEmpty()) {
+                        EmptyContent(
+                            "Нет подходящих задач",
+                            "Попробуйте убрать фильтры или добавьте новую задачу"
+                        )
+
+                        TextButton(
+                            onClick = { onResetFilters() }
+                        ) {
+                            Text("Сбросить фильтры")
+                        }
+                    }
                 }
-            )
-
-            Text(
-                "Только мои",
-                fontSize = 13.sp
-            )
-
-            Spacer(Modifier.width(10.dp))
-
-            Checkbox(
-                checked = personalHideDone,
-                onCheckedChange = {
-                    onPersonalHideDone(it)
-                }
-            )
-
-            Text(
-                "Скрыть выполненные",
-                fontSize = 13.sp
-            )
-        }
-
-        // Заголовок задач, экспорт и скрытые задачи.
-
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = if (hiddenList)
-                        "Скрытые задачи"
-                    else
-                        "Задачи",
-                    modifier = Modifier.weight(
-                        1f,
-                        fill = false
-                    ),
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                TextButton(
-                    onClick = onExportCalendar,
-                    enabled = canExportCalendar,
-                    contentPadding = PaddingValues(
-                        horizontal = 4.dp
-                    )
-                ) {
-                    Text("(экспорт)")
-                }
             }
 
-            TextButton(
-                onClick = onToggleHidden
-            ) {
-                Text(
-                    if (hiddenList)
-                        "← На доску"
-                    else
-                        "Скрытые (${tasks.count { it.hidden }})"
-                )
-            }
-        }
-
-        // Пустое состояние.
-
-        if (visibleTasks.isEmpty()) {
-            EmptyContent(
-                "Нет подходящих задач",
-                "Попробуйте убрать фильтры или добавьте новую задачу"
-            )
-
-            TextButton(
-                onClick = { onResetFilters() }
-            ) {
-                Text("Сбросить фильтры")
-            }
-        }
-
-        // Список задач.
-        // Используются ранее обновлённые TaskCard.
-
-                }
-            }
-
-            // Список задач.
             items(
                 visibleTasks,
                 key = { it.id }
             ) { task ->
+
                 TaskCard(task) {
                     onOpenTask(task)
                 }
