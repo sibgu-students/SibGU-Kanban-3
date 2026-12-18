@@ -82,14 +82,22 @@ internal fun BoardScreen(
             }
         }
     ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(bottom = 30.dp)
+        ) {
+            item {
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    // Индикатор прогресса проекта.
 
-        // НОВОЕ: индикатор прогресса проекта.
-
-        ProjectProgressCard(
-            todoCount = todoCount,
-            doingCount = doingCount,
-            doneCount = doneCount
-        )
+                    ProjectProgressCard(
+                        todoCount = todoCount,
+                        doingCount = doingCount,
+                        doneCount = doneCount
+                    )
 
         Spacer(Modifier.height(12.dp))
 
@@ -277,15 +285,14 @@ internal fun BoardScreen(
         // Список задач.
         // Используются ранее обновлённые TaskCard.
 
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = PaddingValues(bottom = 30.dp)
-        ) {
+                }
+            }
+
+            // Список задач.
             items(
                 visibleTasks,
                 key = { it.id }
             ) { task ->
-
                 TaskCard(task) {
                     onOpenTask(task)
                 }
